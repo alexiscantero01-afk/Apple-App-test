@@ -1,0 +1,8 @@
+CleLocale.swift
+*.xcodeproj/
+Generated/
+build/
+Payload/
+*.ipa
+*.zip
+.DS_Store

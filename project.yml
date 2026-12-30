@@ -1,0 +1,36 @@
+name: NutriTrack
+options:
+  deploymentTarget:
+    iOS: "17.0"
+
+targets:
+  NutriTrack:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        includes:
+          - "*.swift"
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: NutriTrack
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: "Photographier les repas et scanner les codes-barres"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.perso.nutritrack
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_STRICT_CONCURRENCY: minimal
+
+schemes:
+  NutriTrack:
+    build:
+      targets:
+        NutriTrack: all
