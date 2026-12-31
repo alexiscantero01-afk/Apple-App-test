@@ -12,48 +12,35 @@ struct CameraMacroView: View {
     @State private var charge = false
     @State private var erreur: String?
     @State private var camera = false
+    @State private var description = ""
+    private let suggestions = ["Cuit à l'huile", "Sans sauce", "Pesé cru", "Grande portion"]
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFit()
-                            .frame(maxHeight: 240).clipShape(RoundedRectangle(cornerRadius: 18))
-                    }
+                    apercu
                     HStack {
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                            Button("Prendre une photo", systemImage: "camera") { camera = true }
+                            Button { camera = true } label: {
+                                Label(image == nil ? "Photo" : "Reprendre", systemImage: "camera")
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
                         PhotosPicker(selection: $selection, matching: .images) {
-                            Label("Choisir une photo", systemImage: "photo")
+                            Label("Galerie", systemImage: "photo").frame(maxWidth: .infinity)
                         }
-                    }.buttonStyle(.bordered).disabled(charge)
-
-                    if charge { ProgressView("Analyse en cours…") }
-                    if let erreur {
-                        Text(erreur).font(.footnote).foregroundStyle(Color.prot)
-                        if let image { Button("Réessayer") { analyser(image) } }
+                    }.buttonStyle(.bordered).controlSize(.large).disabled(charge)
+                    saisie
+                    Button { if let image { analyser(image) } } label: {
+                        HStack {
+                            if charge { ProgressView() } else { Image(systemName: "sparkles") }
+                            Text(charge ? "Analyse en cours…" : plats.isEmpty ? "Analyser le repas" : "Relancer l'analyse")
+                        }.font(.headline).frame(maxWidth: .infinity)
                     }
-                    ForEach($plats) { $p in
-                        VStack(spacing: 10) {
-                            HStack {
-                                Text(p.nom_plat).font(.headline)
-                                Spacer()
-                                Text("Confiance \(Int(p.indice_confiance * 100)) %")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            HStack {
-                                TextField("g", value: $p.grammes, format: .number)
-                                    .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                                Text("g")
-                                Button(role: .destructive) { plats.removeAll { $0.id == p.id } }
-                                    label: { Image(systemName: "trash") }
-                            }
-                            Macros(kcal: p.calories * p.facteur, p: p.proteines_g * p.facteur,
-                                   f: p.lipides_g * p.facteur, c: p.glucides_g * p.facteur)
-                        }.carte()
-                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large).disabled(image == nil || charge)
+                    if let erreur { Text(erreur).font(.footnote).foregroundStyle(Color.prot).carte() }
+                    if !plats.isEmpty { resultats }
                 }.padding()
             }
             .scrollDismissesKeyboard(.interactively)
@@ -63,29 +50,87 @@ struct CameraMacroView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { enregistrer() }.disabled(plats.isEmpty || charge)
+                    Button("Valider") { enregistrer() }.disabled(plats.isEmpty || charge)
                 }
             }
             .onChange(of: selection) { _, nouveau in
                 Task {
                     guard let data = try? await nouveau?.loadTransferable(type: Data.self),
                           let photo = UIImage(data: data) else { return }
-                    analyser(photo)
+                    nouvellePhoto(photo)
                 }
             }
             .fullScreenCover(isPresented: $camera) {
-                CameraPicker { analyser($0) }.ignoresSafeArea()
+                CameraPicker { nouvellePhoto($0) }.ignoresSafeArea()
             }
         }
     }
 
-    private func analyser(_ photo: UIImage) {
+    private var apercu: some View {
+        Color.carte.frame(height: 230)
+            .overlay {
+                if let image { Image(uiImage: image).resizable().scaledToFill() }
+                else { Label("Ajoute une photo du repas", systemImage: "fork.knife").foregroundStyle(.secondary) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var saisie: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Précisions (facultatif)").font(.headline)
+            TextField("Ex. : 150 g de poulet à l'huile d'olive, riz pesé cuit", text: $description, axis: .vertical)
+                .lineLimit(2...5)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(suggestions, id: \.self) { s in
+                        Button(s) { description += description.isEmpty ? s : ", \(s)" }
+                    }
+                }.buttonStyle(.bordered).buttonBorderShape(.capsule).font(.caption)
+            }
+        }.carte().disabled(charge)
+    }
+
+    @ViewBuilder private var resultats: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Total du repas").font(.headline)
+            Macros(kcal: total(\.calories), p: total(\.proteines_g), f: total(\.lipides_g), c: total(\.glucides_g))
+        }.carte()
+        ForEach($plats) { $p in
+            VStack(spacing: 10) {
+                HStack {
+                    Text(p.nom_plat).font(.headline)
+                    Spacer()
+                    Text("Confiance \(Int(p.indice_confiance * 100)) %").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    TextField("g", value: $p.grammes, format: .number)
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    Text("g")
+                    Button(role: .destructive) { plats.removeAll { $0.id == p.id } }
+                        label: { Image(systemName: "trash") }
+                }
+                Macros(kcal: p.calories * p.facteur, p: p.proteines_g * p.facteur,
+                       f: p.lipides_g * p.facteur, c: p.glucides_g * p.facteur)
+            }.carte()
+        }
+    }
+
+    private func total(_ k: KeyPath<PlatDetecte, Double>) -> Double {
+        plats.reduce(0) { $0 + $1[keyPath: k] * $1.facteur }
+    }
+
+    private func nouvellePhoto(_ photo: UIImage) {
         image = photo
+        plats = []
+        erreur = nil
+    }
+
+    private func analyser(_ photo: UIImage) {
         plats = []
         erreur = nil
         charge = true
         Task { @MainActor in
-            do { plats = try await GeminiVisionService().analyser(photo) }
+            do { plats = try await GeminiVisionService().analyser(photo, description: description) }
             catch { erreur = error.localizedDescription }
             charge = false
         }

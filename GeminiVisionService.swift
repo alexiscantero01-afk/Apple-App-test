@@ -49,7 +49,7 @@ struct GeminiVisionService {
             }
     }
 
-    func analyser(_ image: UIImage) async throws -> [PlatDetecte] {
+    func analyser(_ image: UIImage, description: String = "") async throws -> [PlatDetecte] {
         guard Cle.lire() != nil else { throw ErreurGemini.cle }
         guard let jpeg = compresser(image) else { throw ErreurGemini.image }
 
@@ -61,12 +61,15 @@ struct GeminiVisionService {
         let consigne = """
         Tu es un nutritionniste. Identifie séparément chaque aliment visible dans l'assiette. \
         Pour chacun, estime le poids en grammes puis les valeurs POUR CE POIDS (pas pour 100 g). \
+        Si l'utilisateur décrit le repas, sa description est PRIORITAIRE sur l'image : respecte les poids indiqués, \
+        tiens compte du cru ou cuit, et compte les huiles et sauces mentionnées comme des aliments séparés. \
+        Sans indication, envisage les graisses de cuisson probables et baisse indice_confiance si tu doutes. \
         Noms en français. indice_confiance entre 0 et 1. N'invente rien : liste vide si aucun aliment.
         """
         let corps: [String: Any] = [
             "systemInstruction": ["parts": [["text": consigne]]],
             "contents": [["parts": [
-                ["text": "Analyse ce repas."],
+                ["text": description.isEmpty ? "Analyse ce repas." : "Analyse ce repas. Description : \(description)"],
                 ["inline_data": ["mime_type": "image/jpeg", "data": jpeg.base64EncodedString()]]
             ]]],
             "generationConfig": [

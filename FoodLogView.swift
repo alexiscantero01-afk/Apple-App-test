@@ -12,6 +12,7 @@ struct FoodLogView: View {
     @State private var photo = false
     @State private var ajout = false
     @State private var scan = false
+    @State private var bibliotheque = false
     @State private var reglages = false
 
     private var duJour: [FoodItem] { aliments.filter { Calendar.current.isDate($0.date, inSameDayAs: jour) } }
@@ -49,12 +50,14 @@ struct FoodLogView: View {
             .searchable(text: $recherche, prompt: "Rechercher un aliment")
             .toolbar {
                 Button { reglages = true } label: { Image(systemName: "gearshape") }
+                Button { bibliotheque = true } label: { Image(systemName: "books.vertical") }
                 Button { scan = true } label: { Image(systemName: "barcode.viewfinder") }
                 Button { ajout = true } label: { Image(systemName: "plus") }
                 Button { photo = true } label: { Label("IA", systemImage: "sparkles").labelStyle(.titleAndIcon) }
             }
             .sheet(item: $choisi) { FoodDetailView(item: $0, date: jour) }
             .sheet(isPresented: $photo) { CameraMacroView(date: jour) }
+            .sheet(isPresented: $bibliotheque) { BibliothequeView(date: jour) }
             .sheet(isPresented: $scan) { ScanView(date: jour) }
             .sheet(isPresented: $ajout) { AjoutRapideView(date: jour) }
             .sheet(isPresented: $reglages) {
